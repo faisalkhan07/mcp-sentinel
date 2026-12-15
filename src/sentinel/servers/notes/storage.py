@@ -42,7 +42,22 @@ class NoteStore:
           - Path.is_relative_to(self.root) checks containment AFTER resolving
           - Always resolve first, check second. Never check the raw string.
         """
-        raise NotImplementedError("TODO(you): implement _safe_path")
+        # Rule 1: resolve FIRST. This collapses '..' and follows symlinks, so we
+        # inspect where the path REALLY points, not what the text looks like.
+        # Note: if `relative` is absolute, `root / relative` discards root entirely,
+        # which is fine: the containment check below catches it.
+        candidate = (self.root / relative).resolve()
+
+        # Rule 2: the final location must be inside the notes folder.
+        if not candidate.is_relative_to(self.root):
+            raise UnsafePathError(f"Path escapes the notes folder: {relative!r}")
+
+        # Rule 3: only markdown notes (checked on the resolved file, so a symlink
+        # named 'ok.md' pointing at '.env' is rejected too).
+        if candidate.suffix.lower() != ".md":
+            raise UnsafePathError(f"Only .md notes are allowed: {relative!r}")
+
+        return candidate
 
     # ------------------------------------------------------------------ FILE OPS
     def list_notes(self) -> list[str]:
@@ -83,4 +98,23 @@ class NoteStore:
             word in double quotes, or catch the error and return []).
           - bm25() is lower = better. Convert to a score where higher = better.
         """
-        raise NotImplementedError("TODO(you): implement search")
+        # FTS5 has its own mini query language (quotes, AND/OR/NOT, '*', ':').
+        # Raw user text can therefore raise errors or change the meaning of the query.
+        # Fix: turn every word into a quoted literal phrase, so it is plain text.
+        # A double quote inside a word is escaped by doubling it ("" is FTS5's escape).
+        words = [w.replace('"', '""') for w in query.split()]
+        if not words:
+            return []
+        fts_query = " ".join(f'"{w}"' for w in words)
+
+        # The SQL text is constant; user data goes ONLY through ? placeholders
+        # (parameterized query), which is what prevents SQL injection.
+        rows = self._db.execute(
+            "SELECT path, bm25(notes), snippet(notes, 1, '[', ']', '...', 12) "
+            "FROM notes WHERE notes MATCH ? ORDER BY bm25(notes) LIMIT ?",
+            (fts_query, limit),
+        ).fetchall()
+
+        # bm25() returns NEGATIVE numbers where more negative = better match.
+        # Flip the sign so a bigger score means a better match.
+        return [SearchHit(path=p, score=-s, snippet=snip) for p, s, snip in rows]

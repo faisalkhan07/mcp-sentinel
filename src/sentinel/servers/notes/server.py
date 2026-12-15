@@ -21,13 +21,24 @@ store.reindex()
 
 @mcp.tool
 def search_notes(query: str, limit: int = 10) -> list[dict]:
-    """Full-text search across the user's notes. Returns path, score and snippet."""
+    """Search the user's personal markdown notes by keywords.
+
+    Use this FIRST when the user asks about something they may have written down.
+    `query` is plain words (e.g. 'mcp gateway'), not a special syntax.
+    Returns up to `limit` hits, best first: {path, score (higher is better), snippet}.
+    Follow up with read_note on a returned path to get the full text.
+    """
     return [asdict(hit) for hit in store.search(query, limit)]
 
 
 @mcp.tool
 def read_note(path: str) -> str:
-    """Read one note by relative path, e.g. 'ideas/mcp.md'."""
+    """Read the full text of one note.
+
+    `path` is relative to the notes folder, uses forward slashes and ends in .md,
+    e.g. 'ideas/mcp.md'. Get valid paths from search_notes or list_notes.
+    Fails if the path is outside the notes folder or not a .md file.
+    """
     return store.read(path)
 
 
@@ -39,7 +50,12 @@ def list_notes() -> list[str]:
 
 @mcp.tool
 def create_note(path: str, content: str, overwrite: bool = False) -> str:
-    """Create a markdown note at a relative path. Fails if it exists unless overwrite=True."""
+    """Create (or replace) a markdown note.
+
+    `path` is relative, ends in .md, e.g. 'ideas/new.md'; folders are created as needed.
+    Refuses to replace an existing note unless overwrite=True, so only set that when
+    the user explicitly asked to replace it.
+    """
     store.write(path, content, overwrite)
     return f"Saved {path}"
 
