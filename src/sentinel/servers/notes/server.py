@@ -11,8 +11,8 @@ from dataclasses import asdict
 
 from fastmcp import FastMCP
 
-from .config import notes_dir
-from .storage import NoteStore
+from sentinel.servers.notes.config import notes_dir
+from sentinel.servers.notes.storage import NoteStore
 
 mcp = FastMCP("sentinel-notes")
 store = NoteStore(notes_dir())
