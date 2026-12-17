@@ -30,3 +30,18 @@
 - In-memory MCP clients carry no HTTP token, so I made the identity source injectable; real token handling is covered by end-to-end tests against a real HTTP process.
 - httpx wasn't installed by fastmcp 4, so it became a dev dependency.
 
+
+## Phase 3: Injection scanner
+
+### What I learned
+- **Scan results, not just requests:** permissions limit what an agent can DO; the scanner checks what it READS. Indirect injection arrives through data (notes, pages, emails).
+- **Normalize before matching:** zero-width characters, spaced letters, Cyrillic lookalikes and full-width text all defeat naive regexes. Normalizing first (and flagging the hiding itself) fixed all of them.
+- **Noisy-OR scoring:** 1 - prod(1 - weight) lets several weak signals add up, never exceeds 1.0, and one weak signal alone can't trigger a block.
+- **Precision vs recall is a real trade-off:** my first version had 18% false positives (it blocked 'Email me at bob@x.com' and documentation about tools). Requiring a sensitive object between the verb and the destination fixed most of it.
+- **Measure honestly:** recall 82%, 0% on non-English and paraphrased attacks. Writing rules and test data together makes results optimistic, so held-out attacks (written by me, after reading the rules) matter.
+- **Leaks hide in side channels:** search_notes returns snippets of other notes, so a poisoned note leaked through search. The scanner covers every tool result.
+
+### What broke / surprised me
+- Dropping structured content when adding a warning broke tools with an output schema (the client raised RuntimeError). Keep the schema-shaped result and put the warning inside it.
+- The first spaced-letter fix merged two obfuscated words into one (ignoreprevious). Dotted and spaced separators need separate passes.
+

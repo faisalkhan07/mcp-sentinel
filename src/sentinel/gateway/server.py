@@ -18,9 +18,11 @@ from sentinel.gateway.middleware import (
     IdentityProvider,
     PermissionMiddleware,
     RateLimitMiddleware,
+    ScannerMiddleware,
     token_identity,
 )
 from sentinel.gateway.policy import Policy
+from sentinel.scanner.scanner import Scanner
 from sentinel.servers.notes.config import notes_dir
 from sentinel.servers.notes.factory import build_server
 from sentinel.servers.notes.storage import NoteStore
@@ -35,6 +37,7 @@ def build_gateway(
     max_calls: int = 30,
     window_seconds: float = 60.0,
     identity_provider: IdentityProvider = token_identity,
+    scanner: Scanner | None = None,
 ) -> FastMCP:
     store = NoteStore(notes_root)
     store.reindex()
@@ -45,11 +48,14 @@ def build_gateway(
     gateway.mount(build_server(store), namespace="notes")
 
     # First added = outermost. Audit wraps everything so it records rejected calls too.
-    gateway.add_middleware(AuditMiddleware(audit_path, identity_provider))
+    audit = AuditMiddleware(audit_path, identity_provider)
+    gateway.add_middleware(audit)
     gateway.add_middleware(
         RateLimitMiddleware(max_calls, window_seconds, identity_provider=identity_provider)
     )
     gateway.add_middleware(PermissionMiddleware(policy or Policy(), identity_provider))
+    # Innermost: inspects what the tool RETURNED, only for calls that passed all checks above.
+    gateway.add_middleware(ScannerMiddleware(scanner, audit, identity_provider))
     return gateway
 
 
