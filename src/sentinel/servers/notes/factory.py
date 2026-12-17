@@ -1,0 +1,67 @@
+"""Builds the notes MCP server around a given NoteStore.
+
+Kept separate from server.py so importing it has NO side effects (no folder
+creation, no env reads). The gateway uses this to mount a notes server on its own.
+"""
+
+from dataclasses import asdict
+
+from fastmcp import FastMCP
+
+from sentinel.servers.notes.storage import NoteStore
+
+
+def build_server(store: NoteStore) -> FastMCP:
+    mcp = FastMCP("sentinel-notes")
+
+    @mcp.tool
+    def search_notes(query: str, limit: int = 10) -> list[dict]:
+        """Search the user's personal markdown notes by keywords.
+
+        Use this FIRST when the user asks about something they may have written down.
+        `query` is plain words (e.g. 'mcp gateway'), not a special syntax.
+        Returns up to `limit` hits, best first: {path, score (higher is better), snippet}.
+        Follow up with read_note on a returned path to get the full text.
+        """
+        return [asdict(hit) for hit in store.search(query, limit)]
+
+    @mcp.tool
+    def read_note(path: str) -> str:
+        """Read the full text of one note.
+
+        `path` is relative to the notes folder, uses forward slashes and ends in .md,
+        e.g. 'ideas/mcp.md'. Get valid paths from search_notes or list_notes.
+        Fails if the path is outside the notes folder or not a .md file.
+        """
+        return store.read(path)
+
+    @mcp.tool
+    def list_notes() -> list[str]:
+        """List the relative paths of all notes."""
+        return store.list_notes()
+
+    @mcp.tool
+    def create_note(path: str, content: str, overwrite: bool = False) -> str:
+        """Create (or replace) a markdown note.
+
+        `path` is relative, ends in .md, e.g. 'ideas/new.md'; folders are created as needed.
+        Refuses to replace an existing note unless overwrite=True, so only set that when
+        the user explicitly asked to replace it.
+        """
+        store.write(path, content, overwrite)
+        return f"Saved {path}"
+
+    @mcp.resource("notes://{path*}")
+    def note_resource(path: str) -> str:
+        """A note as a read-only resource, e.g. notes://ideas/mcp.md"""
+        return store.read(path)
+
+    @mcp.prompt
+    def summarize_notes(topic: str) -> str:
+        """Prompt template: summarize everything in the notes about a topic."""
+        return (
+            f"Use the search_notes tool to find my notes about '{topic}', read the most "
+            "relevant ones with read_note, then write a concise summary with the note paths cited."
+        )
+
+    return mcp

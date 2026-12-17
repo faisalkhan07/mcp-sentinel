@@ -15,3 +15,18 @@
 - **Relative imports in MCP Inspector:** `from .storage import NoteStore` worked in `pytest`, but crashed with `ImportError: attempted relative import with no known parent` when `fastmcp dev inspector` ran `server.py` as a script. Switching to absolute imports (`from sentinel.servers.notes.storage import NoteStore`) fixed it.
 - **BM25 ranking quirk:** Searching `mcp` ranked `todo.md` above `ideas/mcp.md` because BM25 boosts shorter documents. Good motivation for adding proper evals in Phase 4.
 - **OS differences in tests:** Symlink attack tests skipped on Windows (requires elevated/Developer Mode privileges) and will run on Ubuntu in GitHub Actions CI.
+
+## Phase 2: Sentinel Gateway
+
+### What I learned
+- **Middleware order matters:** the first middleware added is the outermost. Audit goes first so it logs calls that the rate limiter or permission check reject.
+- **Fail closed:** a tool that isn't in the policy is denied for everyone, so a forgotten new tool can't silently become public.
+- **Signed tokens:** HMAC-SHA256 over the payload; changing any byte (e.g. adding notes:write) breaks the signature. Compare signatures with hmac.compare_digest to avoid timing leaks.
+- **Hide, don't just deny:** filtering tools/list per caller shrinks the attack surface and stops the model wasting steps on forbidden tools.
+- **Defense in depth:** Phase 1 path checks still fire behind the gateway, tested explicitly.
+- **Never log secrets:** audit args are redacted and truncated.
+
+### What surprised me
+- In-memory MCP clients carry no HTTP token, so I made the identity source injectable; real token handling is covered by end-to-end tests against a real HTTP process.
+- httpx wasn't installed by fastmcp 4, so it became a dev dependency.
+

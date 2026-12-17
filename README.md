@@ -7,9 +7,25 @@ A secure Model Context Protocol (MCP) toolkit in Python, built phase by phase:
 
 ```mermaid
 flowchart LR
-    A["AI Agent (Antigravity, Claude, etc.)"] -->|MCP| G["Sentinel Gateway (Phases 2-5)"]
-    G --> S1["Notes Server (Phase 1)"]
-    G --> S2["Other MCP Servers (later)"]
+    A["AI Agent"] -->|"Bearer token"| AUTH["1. Auth"]
+    subgraph GW["Sentinel Gateway"]
+        AUTH --> AUD["2. Audit log"] --> RL["3. Rate limit"] --> PERM["4. Permissions"]
+    end
+    PERM --> S1["Notes Server"]
+    PERM -.-> S2["Other MCP servers (later)"]
+    AUD -.-> LOG[("audit.jsonl")]
+```
+
+## Gateway (Phase 2)
+- **Auth:** HMAC-signed bearer tokens carrying `client_id` + scopes (FastMCP `TokenVerifier`). Forged, tampered, expired or missing tokens get `401`.
+- **Permissions:** least privilege, fail closed. `notes:read` for search/read/list, `notes:write` for `create_note`, unknown tools denied. Tools a caller can't use are hidden from `tools/list`.
+- **Rate limiting:** sliding window per (client, tool).
+- **Audit log:** one JSON line per call (ALLOWED / DENIED / RATE_LIMITED / ERROR), secrets redacted.
+
+```powershell
+$env:SENTINEL_GATEWAY_SECRET = "<16+ random chars>"
+uv run sentinel-token --client-id my-agent --scopes notes:read     # mint a token
+uv run sentinel-gateway --transport http --port 8000                # run the gateway
 ```
 
 ## Security Design Principles
@@ -49,7 +65,7 @@ Add to `~/.gemini/config/mcp_config.json`:
 | Phase | Deliverable | Status |
 |---|---|---|
 | 1 | Notes MCP server (FTS5 search, path-traversal defense, tests, CI) | done |
-| 2 | Gateway: OAuth 2.1 auth, per-tool permissions, rate limits, audit log | next |
+| 2 | Gateway: token auth, per-tool permissions, rate limits, audit log | done |
 | 3 | Prompt-injection scanner for tool outputs | planned |
 | 4 | Agent eval suite ("pytest for agents") | planned |
 | 5 | Observability: OpenTelemetry tracing + dashboard | planned |
