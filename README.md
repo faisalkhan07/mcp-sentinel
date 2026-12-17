@@ -60,6 +60,13 @@ Add to `~/.gemini/config/mcp_config.json`:
 }
 ```
 
+## Try the demo (no setup)
+
+```powershell
+uv run python examples/gateway_demo.py
+```
+Starts a real gateway and shows: no token -> 401, forged token -> rejected, read-only agent can read but not write, path traversal blocked, write agent allowed, and the resulting audit log.
+
 ## Roadmap
 
 | Phase | Deliverable | Status |
